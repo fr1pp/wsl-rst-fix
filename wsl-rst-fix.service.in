@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: GPL-2.0-only
+[Unit]
+Description=Repair TCP refusals on WSL mirrored loopback
+Documentation=https://github.com/microsoft/WSL/issues/10855
+BindsTo=sys-subsystem-net-devices-loopback0.device
+After=sys-subsystem-net-devices-loopback0.device
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# Other programs may use this qdisc too, so it is not removed on stop. If an
+# ingress qdisc is there instead, this fails and the filter goes on that.
+ExecStart=-tc qdisc replace dev loopback0 clsact
+ExecStart=tc filter replace dev loopback0 ingress protocol ip pref 10855 handle 1 bpf direct-action object-file @LIBDIR@/wsl-rst-fix.bpf.o section tc
+ExecStop=-tc filter del dev loopback0 ingress protocol ip pref 10855 handle 1 bpf
+# tc mounts bpffs if it is missing.
+PrivateMounts=yes
+
+[Install]
+WantedBy=sys-subsystem-net-devices-loopback0.device
