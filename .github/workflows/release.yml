@@ -1,0 +1,78 @@
+# SPDX-License-Identifier: GPL-2.0-only
+name: Release
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    permissions:
+      attestations: write
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y clang iproute2 libbpf-dev linux-libc-dev make procps socat
+      - run: make BPF_CFLAGS='-O2 -Wall -Wextra -Werror' all tests/damage.bpf.o
+      - run: sudo make check
+      - name: Assemble the release files
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          make install DESTDIR=stage
+          mkdir dist
+          cp stage/usr/local/lib/wsl-rst-fix/wsl-rst-fix.bpf.o stage/usr/local/lib/systemd/system/wsl-rst-fix.service dist/
+          sed "s/@VERSION@/$TAG/" install.sh >dist/install.sh
+          cd dist && sha256sum -- * >sha256.sum
+      - uses: actions/attest@v4.2.2
+        with:
+          subject-path: dist/*
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: dist
+          path: dist
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      # gh reads the release notes from the tag's message.
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: dist
+          path: dist
+      # gh uploads the assets to a draft and publishes it once they're all there.
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          case $TAG in *-*) pre=--prerelease ;; *) pre= ;; esac
+          gh release create "$TAG" dist/* --verify-tag --notes-from-tag --title "${TAG#v}" $pre
+
+  smoke:
+    needs: release
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    permissions: {}
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      # The runners have systemd but not WSL, so this stands in for its interface.
+      - run: sudo ip link add loopback0 type veth peer name loopback0-peer && sudo ip link set loopback0 up
+      - shell: bash
+        run: curl --proto '=https' --tlsv1.2 -LsSf "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/install.sh" | sh
+      - run: |
+          systemctl is-active wsl-rst-fix
+          sudo tc filter show dev loopback0 ingress | grep wsl-rst-fix.bpf.o

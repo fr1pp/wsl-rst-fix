@@ -2,6 +2,7 @@
 name: CI
 on:
   push:
+    branches: [main]
   pull_request:
 permissions:
   contents: read
@@ -22,6 +23,16 @@ jobs:
       image: ${{ matrix.image }}
       options: --privileged
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
       - run: apt-get update && apt-get install -y clang iproute2 libbpf-dev linux-libc-dev make procps socat
       - run: make check BPF_CFLAGS='-O2 -Wall -Wextra -Werror'
+
+  install-script:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: shellcheck install.sh tests/test.sh

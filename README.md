@@ -2,13 +2,7 @@
 
 On WSL 2 with `networkingMode=mirrored`, connecting to a `127.0.0.1` port that nothing listens on hangs until the connection times out, which takes over two minutes by default. It should fail at once with "Connection refused". Programs that probe a local port before starting a server, such as `adb` and `sccache`, get stuck on this.
 
-wsl-rst-fix is a small eBPF filter that makes those connections fail immediately:
-
-| Connecting to 127.0.0.1 | Without the filter | With it |
-|---|---|---|
-| Closed port | Hangs | **Refused in under 1 ms** |
-| Open port on Windows | Works | Works |
-| Open port in WSL, from Windows | Works | Works |
+wsl-rst-fix is a small eBPF filter that makes those connections fail immediately.
 
 The bug is [microsoft/WSL#10855](https://github.com/microsoft/WSL/issues/10855).
 
@@ -24,7 +18,13 @@ With the bug, this times out after 5 seconds. Without it, or with the filter loa
 
 ## Install
 
-You need systemd enabled, and these packages:
+```sh
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/fr1pp/wsl-rst-fix/releases/latest/download/install.sh | sh
+```
+
+All WSL 2 distros share one network stack, so install it in a single distro that is normally running. Shutting that distro down can remove the filter for the others.
+
+### Build from source
 
 | Distro | Packages |
 |---|---|
@@ -32,9 +32,7 @@ You need systemd enabled, and these packages:
 | Fedora | `clang make iproute-tc libbpf-devel kernel-headers` |
 | Arch | `clang make iproute2 libbpf linux-api-headers` |
 
-Only `tc` (iproute2, or iproute-tc on Fedora) is needed after building.
-
-```
+```sh
 make
 sudo make install
 sudo systemctl daemon-reload
@@ -43,13 +41,11 @@ sudo systemctl enable --now wsl-rst-fix
 
 systemd warns that the unit is "added as a dependency to a non-existent unit". That is expected: device units such as the one for `loopback0` have no unit file.
 
-All distros share one network stack, so install it in a single distro that is normally running. Shutting that distro down can remove the filter for the others.
+### Uninstall
 
-To remove it:
-
-```
+```sh
 sudo systemctl disable --now wsl-rst-fix
-sudo make uninstall
+sudo rm -r /usr/local/lib/wsl-rst-fix /usr/local/lib/systemd/system/wsl-rst-fix.service
 sudo systemctl daemon-reload
 ```
 
