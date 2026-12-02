@@ -42,7 +42,9 @@ main() {
 	for file in wsl-rst-fix.bpf.o wsl-rst-fix.service; do
 		want=$(awk -v f="$file" '$2 == f { print $1 }' "$tmp/sha256.sum")
 		have=$(sha256sum "$tmp/$file")
-		[ -n "$want" ] && [ "${have%% *}" = "$want" ] || die "$file doesn't match sha256.sum"
+		if [ -z "$want" ] || [ "${have%% *}" != "$want" ]; then
+			die "$file doesn't match sha256.sum"
+		fi
 	done
 
 	say "installing $version"
