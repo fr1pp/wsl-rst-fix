@@ -1,5 +1,8 @@
 # wsl-rst-fix
 
+> [!NOTE]
+> [wsl-loopback-fix](https://github.com/fr1pp/wsl-loopback-fix) supersedes this project. It fixes the problem on the Windows side, so the packets are never damaged, and it also fixes connections between Windows and WSL that fail altogether. wsl-rst-fix still works, and is the option if you can't use administrator rights on Windows.
+
 On WSL 2 with `networkingMode=mirrored`, connecting to a `127.0.0.1` port that nothing listens on hangs until the connection times out, which takes over two minutes by default. It should fail at once with "Connection refused". Programs that probe a local port before starting a server, such as `adb` and `sccache`, get stuck on this.
 
 wsl-rst-fix is a small eBPF filter that makes those connections fail immediately.
